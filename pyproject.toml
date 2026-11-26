@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chat-app"
+dynamic = ["version"]
+description = "Terminal chat for local Ollama / LM Studio models with on-demand web search"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "openai>=1.40",
+    "httpx>=0.27",
+    "ddgs>=9.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pylint>=3"]
+
+[project.scripts]
+chat-app = "chat_app.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "chat_app.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["chat_app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
