@@ -73,7 +73,34 @@ def test_final_round_forces_an_answer(monkeypatch):
     )
     events = list(session.ask("loop?"))
     assert events[-1] == TextDelta("done")
-    assert "tools" not in session.client.requests[-1]
+    final = session.client.requests[-1]
+    assert "tools" not in final
+    assert final["messages"][-1] == {"role": "user", "content": agent._ANSWER_NOW}
+    # The nudge is sent to the model but not kept in the conversation.
+    assert agent._ANSWER_NOW not in [m["content"] for m in session.messages]
+
+
+def test_empty_reply_is_retried_with_answer_now():
+    client = FakeClient([], [text_chunk("Real answer")])
+    session = make_session(client)
+    events = list(session.ask("q"))
+    assert events == [TextDelta("Real answer")]
+    assert "tools" not in client.requests[1]
+    assert client.requests[1]["messages"][-1]["content"] == agent._ANSWER_NOW
+    assert session.messages[-1] == {"role": "assistant", "content": "Real answer"}
+
+
+def test_still_empty_after_retry_shows_notice():
+    events = list(make_session(FakeClient([], [])).ask("q"))
+    assert events == [TextDelta(agent._EMPTY_ANSWER)]
+
+
+def test_thinking_event_emitted_once_per_response():
+    def reasoning_chunk(text):
+        return NS(choices=[NS(delta=NS(content=None, tool_calls=None, reasoning_content=text))])
+
+    client = FakeClient([reasoning_chunk("hmm"), reasoning_chunk("more"), text_chunk("A")])
+    assert list(make_session(client).ask("q")) == [agent.Thinking(), TextDelta("A")]
 
 
 def test_missing_ids_and_indexes_are_filled_in(monkeypatch):

@@ -9,7 +9,11 @@ BACKEND_URLS = {
     "lmstudio": "http://localhost:1234/v1",
 }
 DEFAULT_BACKEND = "ollama"
-DEFAULT_MODEL = "inkling-2-mini"
+# Each server names the same Inkling 2 Mini model differently.
+DEFAULT_MODELS = {
+    "ollama": "inkling-2-mini",
+    "lmstudio": "thinkingmachines/inkling-2-mini",
+}
 
 
 @dataclass(frozen=True)
@@ -22,7 +26,7 @@ class Settings:
     api_key: str = "local"  # Local servers ignore the key, but the client requires one.
     temperature: float = 0.7
     web_enabled: bool = True
-    max_tool_rounds: int = 4
+    max_tool_rounds: int = 6
     max_search_results: int = 5
     max_page_chars: int = 8000
 
@@ -43,7 +47,7 @@ def resolve_settings(
     return Settings(
         backend=backend,
         base_url=base_url or os.environ.get("CHAT_APP_BASE_URL") or BACKEND_URLS[backend],
-        model=model or os.environ.get("CHAT_APP_MODEL") or DEFAULT_MODEL,
+        model=model or os.environ.get("CHAT_APP_MODEL") or DEFAULT_MODELS[backend],
         temperature=temperature if temperature is not None
         else float(os.environ.get("CHAT_APP_TEMPERATURE", "0.7")),
         web_enabled=web_enabled,

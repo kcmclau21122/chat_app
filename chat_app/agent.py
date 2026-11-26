@@ -16,6 +16,10 @@ You can use web_search and fetch_url tools.
 - Do NOT search for general knowledge, reasoning, math, coding or writing you can do yourself.
 - After searching, answer from the results and cite sources as markdown links.
 - If the tools fail, say so and answer from your own knowledge with a caveat."""
+# Sent (but not stored) when the model must stop researching and reply.
+_ANSWER_NOW = ("You cannot call any more tools. Answer my last question now in your reply, "
+               "using the information gathered above. Cite sources if you used any.")
+_EMPTY_ANSWER = "[The model returned no answer. Try rephrasing the question.]"
 
 
 @dataclass(frozen=True)
@@ -23,6 +27,11 @@ class TextDelta:
     """A chunk of the model's answer."""
 
     text: str
+
+
+@dataclass(frozen=True)
+class Thinking:
+    """The model started reasoning (emitted once per model response)."""
 
 
 @dataclass(frozen=True)
@@ -58,15 +67,22 @@ class ChatSession:
         self.web_enabled = enabled
         self.messages[0] = {"role": "system", "content": system_prompt(enabled)}
 
-    def ask(self, question: str) -> Iterator[TextDelta | ToolCall]:
+    def ask(self, question: str) -> Iterator[TextDelta | Thinking | ToolCall]:
         """Send a user message and yield answer text and tool activity as it happens."""
         self.messages.append({"role": "user", "content": question})
         max_rounds = self.settings.max_tool_rounds if self.web_enabled else 0
 
         for round_no in range(max_rounds + 1):
-            # On the final round tools are withheld so the model must answer.
-            offer_tools = round_no < max_rounds
-            content, calls = yield from self._stream_turn(offer_tools)
+            # On the final round tools are withheld and the model is told to answer.
+            last_round = round_no == max_rounds
+            content, calls = yield from self._stream_turn(
+                offer_tools=not last_round, answer_now=last_round and round_no > 0)
+            if not content and not calls:
+                # Reasoning models sometimes stop after thinking without replying; ask once more.
+                content, calls = yield from self._stream_turn(offer_tools=False, answer_now=True)
+                if not content:
+                    content = _EMPTY_ANSWER
+                    yield TextDelta(content)
 
             message: dict = {"role": "assistant", "content": content}
             if calls:
@@ -84,11 +100,14 @@ class ChatSession:
                 result = run_tool(call["name"], call["arguments"], self.settings)
                 self.messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 
-    def _stream_turn(self, offer_tools: bool):
-        """Stream one model response. Yields TextDelta; returns (content, tool_calls)."""
+    def _stream_turn(self, offer_tools: bool, answer_now: bool = False):
+        """Stream one model response. Yields events; returns (content, tool_calls)."""
+        messages = self.messages
+        if answer_now:
+            messages = messages + [{"role": "user", "content": _ANSWER_NOW}]
         request: dict = {
             "model": self.settings.model,
-            "messages": self.messages,
+            "messages": messages,
             "temperature": self.settings.temperature,
             "stream": True,
         }
@@ -97,16 +116,24 @@ class ChatSession:
 
         text_parts: list[str] = []
         calls: dict[int, dict] = {}
+        thinking_shown = False
         for chunk in self.client.chat.completions.create(**request):
             if not chunk.choices:
                 continue
             delta = chunk.choices[0].delta
+            # LM Studio sends reasoning_content; Ollama sends reasoning.
+            reasoning = getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None)
+            if reasoning and not thinking_shown:
+                thinking_shown = True
+                yield Thinking()
             if delta.content:
                 text_parts.append(delta.content)
                 yield TextDelta(delta.content)
             for tc in delta.tool_calls or []:
                 _merge_tool_call_delta(calls, tc)
 
+        if not offer_tools:
+            calls = {}  # Ignore stray tool calls when none were offered.
         ordered = [calls[i] for i in sorted(calls)]
         for n, call in enumerate(ordered):
             call["id"] = call["id"] or f"call_{len(self.messages)}_{n}"

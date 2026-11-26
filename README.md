@@ -24,15 +24,18 @@ Ollama stores models in `D:\ollama_storage` (`OLLAMA_MODELS`). The model must sh
 
 ### LM Studio
 
-In LM Studio, add your models folder on the D drive under **My Models → Models directory**, load
-Inkling 2 Mini, then start the server on the **Developer** tab (port 1234). Use the model identifier
-LM Studio shows:
+LM Studio reads the model from `D:\models\lmstudio-community\Inkling-2-Mini-GGUF\`. Start the server
+and load the model (or use the **Developer** tab in the LM Studio app), then point the app at it:
 
 ```powershell
-chat-app --backend lmstudio --model <model-identifier>
+& "$env:USERPROFILE\.lmstudio\bin\lms.exe" server start
+& "$env:USERPROFILE\.lmstudio\bin\lms.exe" load thinkingmachines/inkling-2-mini --yes
+chat-app --backend lmstudio
 ```
 
-The model must support tool calling in LM Studio for web search to work.
+To make LM Studio the default, set `CHAT_APP_BACKEND=lmstudio`. Both servers can hold the model in
+GPU memory at once, so stop the other one first if memory is tight (`ollama stop inkling-2-mini`
+or `lms unload --all`).
 
 ## Usage
 
@@ -49,7 +52,7 @@ In the chat: `/web on|off`, `/clear`, `/help`, `/exit`. Tool activity is shown i
 | Flag | Environment variable | Default |
 |------|----------------------|---------|
 | `--backend` | `CHAT_APP_BACKEND` | `ollama` |
-| `--model` | `CHAT_APP_MODEL` | `inkling-2-mini` |
+| `--model` | `CHAT_APP_MODEL` | `inkling-2-mini` (Ollama), `thinkingmachines/inkling-2-mini` (LM Studio) |
 | `--base-url` | `CHAT_APP_BASE_URL` | `http://localhost:11434/v1` (Ollama), `http://localhost:1234/v1` (LM Studio) |
 | `--temperature` | `CHAT_APP_TEMPERATURE` | `0.7` |
 | `--max-results` | `CHAT_APP_MAX_RESULTS` | `5` |

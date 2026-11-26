@@ -7,7 +7,7 @@ import sys
 from openai import APIConnectionError, APIStatusError, OpenAI
 
 from chat_app import __version__
-from chat_app.agent import ChatSession, TextDelta, ToolCall
+from chat_app.agent import ChatSession, TextDelta, Thinking, ToolCall
 from chat_app.config import BACKEND_URLS, resolve_settings
 
 DIM, RESET = "\033[2m", "\033[0m"
@@ -24,7 +24,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         prog="chat-app", description="Chat with a local model; it searches the web when needed.")
     parser.add_argument("question", nargs="*", help="ask one question and exit")
     parser.add_argument("--backend", choices=sorted(BACKEND_URLS), help="default: ollama")
-    parser.add_argument("--model", help="model name on the server (default: inkling-2-mini)")
+    parser.add_argument("--model", help="model name on the server (default: Inkling 2 Mini's "
+                        "name on the chosen backend)")
     parser.add_argument("--base-url", help="override the server's OpenAI-compatible URL")
     parser.add_argument("--temperature", type=float)
     parser.add_argument("--max-results", type=int, help="search results per query (default: 5)")
@@ -50,9 +51,10 @@ def answer(session: ChatSession, question: str) -> None:
     """Stream one answer to stdout, showing tool activity in dim text."""
     at_line_start = True
     for event in session.ask(question):
-        if isinstance(event, ToolCall):
+        if isinstance(event, (ToolCall, Thinking)):
+            status = describe_tool(event) if isinstance(event, ToolCall) else "thinking..."
             prefix = "" if at_line_start else "\n"
-            print(f"{prefix}{DIM}[{describe_tool(event)}]{RESET}", flush=True)
+            print(f"{prefix}{DIM}[{status}]{RESET}", flush=True)
             at_line_start = True
         elif isinstance(event, TextDelta):
             print(event.text, end="", flush=True)

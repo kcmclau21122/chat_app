@@ -1,5 +1,6 @@
 """Free web access for the model: DuckDuckGo search (no API key) and plain-text page fetching."""
 
+import time
 from html.parser import HTMLParser
 
 import httpx
@@ -11,8 +12,12 @@ _BLOCK_TAGS = {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6",
 
 
 def web_search(query: str, max_results: int = 5) -> list[dict[str, str]]:
-    """Search the web and return [{title, url, snippet}, ...]."""
-    raw = DDGS().text(query, max_results=max_results) or []
+    """Search the web and return [{title, url, snippet}, ...]. Retries once on a transient failure."""
+    try:
+        raw = DDGS().text(query, max_results=max_results) or []
+    except Exception:  # pylint: disable=broad-exception-caught
+        time.sleep(1.5)  # DuckDuckGo occasionally rate-limits; one retry usually succeeds.
+        raw = DDGS().text(query, max_results=max_results) or []
     return [
         {"title": r.get("title", ""), "url": r.get("href", ""), "snippet": r.get("body", "")}
         for r in raw

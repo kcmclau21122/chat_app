@@ -2,6 +2,22 @@
 
 Versions use `MAJOR.MINOR.PATCH`: major for significant changes, minor for enhancements, patch for bug fixes.
 
+## [1.1.0] - 2026-11-26
+
+### Added
+- `--backend lmstudio` defaults to LM Studio's model id `thinkingmachines/inkling-2-mini`.
+- `[thinking...]` status while a reasoning model thinks.
+
+### Changed
+- Up to 6 tool rounds per question (was 4).
+- A failed DuckDuckGo search is retried once.
+
+### Fixed
+- Blank answers on LM Studio: when the tool budget ran out, or the model stopped after reasoning
+  without replying, nothing was printed. The model is now told to answer with what it has, and a
+  notice is shown if it still returns nothing.
+- Piped input starting with a UTF-8 BOM (PowerShell) was not recognized as a `/command`.
+
 ## [1.0.0] - 2026-11-26
 
 ### Added
